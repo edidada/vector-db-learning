@@ -52,6 +52,9 @@ jobs:
       - name: Run end-to-end demo
         run: python -m vector_db_learning.demo
 
+      - name: Run image vector retrieval demo
+        run: python -m vector_db_learning.image_demo
+
       - name: Collect Milvus logs
         if: always()
         run: |

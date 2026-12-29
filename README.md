@@ -53,6 +53,9 @@
 | `src/vector_db_learning/store.py` | `DocumentStore`：基于 `MilvusClient` 的单表 DAO 示例，覆盖建表、insert、query、count、search、upsert、delete，每个方法标注等价 SQL |
 | `src/vector_db_learning/demo.py` | 端到端示例：`python -m vector_db_learning.demo` |
 | `tests/test_milvus_store.py` | 针对真实 Milvus 实例的集成测试（`pytest`），含开启鉴权时的无凭据拒绝用例 |
+| `src/vector_db_learning/image_search.py` | 图片向量检索：`LocalFileStore`（本地文件模拟对象存储）、Pillow 8×8 RGB 特征（192 维）、`ImageSearch` DAO，Milvus 只存向量/元数据/URI |
+| `src/vector_db_learning/image_demo.py` | 图片向量检索端到端演示：`python -m vector_db_learning.image_demo` |
+| `tests/test_image_search.py` | 图片向量检索集成测试（原图存本地、向量存 Milvus、检索后按 URI 取回原图并校验 sha256） |
 | `scripts/deploy_milvus_standalone.sh` | 在 GitHub Actions runner 上部署 Milvus v3.0.8 standalone 安装包 |
 | `scripts/wait_for_milvus.py` | 等待 Milvus gRPC 19530 就绪 |
 | `scripts/fetch_milvus_payload.py` | 从官方 `milvusdb/milvus:v3.0.8` 镜像提取二进制/配置/依赖库载荷（供 WSL 二进制部署，逐层校验 sha256） |
@@ -60,6 +63,7 @@
 | `docs/vector-db-vs-rdbms.md` | **向量数据库 vs 关系数据库**（给 RDBMS 背景读者的对照文档） |
 | `docs/milvus-standalone-github-actions.md` | Milvus standalone 在 GitHub Actions 中的部署步骤、版本、问题与结论 |
 | `docs/milvus-wsl-binary-sop.md` | **WSL 二进制部署与运维 SOP**：新建 `milvus` 用户、提取官方镜像载荷、systemd 托管、启停/日志/备份/升级/卸载 |
+| `docs/image-vector-search.md` | **图片向量检索方案与 GitHub Actions 测试**：无 MinIO/S3 时用本地文件存储 + 192 维图像特征跑通完整链路 |
 
 本地运行（需要已有可访问的 Milvus，或 `pip install "pymilvus[milvus_lite]"` 后用 `MILVUS_URI=./milvus_demo.db`；服务端开启鉴权时再加 `MILVUS_TOKEN=root:<密码>` 或 `MILVUS_USER`/`MILVUS_PASSWORD`）：
 
@@ -67,4 +71,5 @@
 python -m pip install -e ".[dev]"
 MILVUS_TOKEN=root:<密码> MILVUS_URI=http://127.0.0.1:19530 pytest
 MILVUS_TOKEN=root:<密码> MILVUS_URI=http://127.0.0.1:19530 python -m vector_db_learning.demo
+MILVUS_TOKEN=root:<密码> MILVUS_URI=http://127.0.0.1:19530 python -m vector_db_learning.image_demo
 ```
