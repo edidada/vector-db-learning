@@ -94,6 +94,12 @@ PYTHONPATH=src pytest -q -p no:cacheprovider
   - `[search] red_circle` 的 JPEG 变体 → Top-1 `image_id=1, label=red_circle, score=0.9972`；Top-2 `image_id=4, label=orange_bars, score=0.2278`
   - `[fetch ] ... bytes=465 sha256_match=True`
 
+GitHub Actions 实测（commit `d9b209c`，run `52549107399`）：
+- job `Deploy Milvus v3.0.8 standalone and test repo code` **成功**，总耗时 **1 分 35 秒**；
+- `Run pytest against Milvus`：`15 passed in 39.20s`（4 个图片检索用例全部 PASSED）；
+- `Run image vector retrieval demo`：入库 4 条，`red_circle` 变体 Top-1 `score=0.9972`、Top-2 `orange_bars score=0.2278`，`fetch` 取回 `465 bytes` 且 `sha256_match=True`；
+- runner 上没有启动 MinIO/S3，`file:///tmp/milvus-images-*/objects/...` 即本次 CI 的对象存储位置。
+
 ## 6. 问题清单与边界
 
 | # | 问题/边界 | 处理方式 |
@@ -107,6 +113,6 @@ PYTHONPATH=src pytest -q -p no:cacheprovider
 
 ## 7. 操作结论
 
-- **方案可行**：不需要 MinIO/S3，GitHub Actions 上即可用本地文件存储 + 生成的测试图片完成图片向量检索的真实 Milvus 集成测试。
+- **方案可行且 CI 已验证**：不需要 MinIO/S3，GitHub Actions 上即可用本地文件存储 + 生成的测试图片完成图片向量检索的真实 Milvus 集成测试（run `52549107399`，`15 passed`，图片 demo 通过）。
 - **当前默认 CI 测试的是工程链路**：文件解码 → 向量化 → Milvus HNSW/COSINE 检索 → 命中 URI → 取回原图并校验 sha256；同时也覆盖 label 过滤。
 - **演进路径清晰**：接入语义搜图时只需替换 `image_to_embedding()` 为 CLIP 等模型并重建对应维度的 collection，存储层可替换为 S3/OSS/MinIO。

@@ -13,11 +13,11 @@
 | Python | 3.12（`actions/setup-python@v6`） |
 | 向量数据库 | Milvus v3.0.8 standalone（镜像 `milvusdb/milvus:v3.0.8`，内嵌 etcd + 本地存储） |
 | Python SDK | `pymilvus==3.0.7` |
-| 测试框架 | `pytest>=8.0`（实测解析到 pytest 9.2.0，Python 3.12.16） |
+| 测试框架 | `pytest>=8.0`（实测解析到 pytest 9.2.0，Python 3.12.16）；`pillow>=10.0` 用于图片向量检索测试 |
 | 鉴权 | 开启：`COMMON_SECURITY_AUTHORIZATIONENABLED=true`；CI 新实例默认超级用户 `root` / 初始密码 `Milvus`，workflow 通过 `MILVUS_TOKEN=root:Milvus` 使用 |
 | Action 版本 | `actions/checkout@v7`、`actions/setup-python@v6`、`actions/upload-artifact@v7` |
 
-> 硬件说明：Milvus standalone 单容器在 4C/16G runner 上运行毫无压力（本次测试数据只有 4 条 8 维向量）；
+> 硬件说明：Milvus standalone 单容器在 4C/16G runner 上运行毫无压力（本次测试数据只有 4 条 8 维向量 + 4 条 192 维图片向量）；
 > 镜像压缩下载约 537 MB（amd64），runner 的磁盘空间充足。
 
 ## 2. 安装步骤
@@ -35,10 +35,11 @@
    - 外层用 `timeout 420` 包裹，避免容器起不来时无限等待；失败时打印 `docker ps -a` 与 `docker logs`；
    - 最后轮询 `http://127.0.0.1:9091/healthz` 确认 HTTP 健康检查通过。
 4. **等待 gRPC 端口可用**：`python scripts/wait_for_milvus.py`，先 TCP 探测 19530，再用 `MilvusClient(uri, token=MILVUS_TOKEN).list_collections()` 确认可服务。
-5. **运行本仓库测试**：`pytest`（`tests/test_milvus_store.py`，11 项：建表、插入、过滤查询、计数、向量检索、过滤检索、upsert、删除、维度校验、客户端维度保护、开启鉴权时无凭据拒绝）。
+5. **运行本仓库测试**：`pytest`（共 15 项：`tests/test_milvus_store.py` 11 项——建表、插入、过滤查询、计数、向量检索、过滤检索、upsert、删除、维度校验、客户端维度保护、开启鉴权时无凭据拒绝；`tests/test_image_search.py` 4 项——图片入库与元数据、JPEG 变体检索并取回原图校验 sha256、label 过滤检索、本地文件存储校验）。
 6. **运行端到端示例**：`python -m vector_db_learning.demo`，走一遍 `insert → query → search → filtered search → upsert → delete`。
-7. **收集与上传日志**：无论成功失败都收集 `docker ps -a`、`healthz`、`milvus-standalone` 容器日志，作为 artifact `milvus-standalone-logs` 上传。
-8. **清理**：停止并删除 `milvus-standalone` 容器。
+7. **运行图片向量检索示例**：`python -m vector_db_learning.image_demo`（本地文件存原图 + Milvus 存 192 维图片向量与 URI，打印 Top-1/Top-2 与取回校验结果；详见 [image-vector-search.md](./image-vector-search.md)）。
+8. **收集与上传日志**：无论成功失败都收集 `docker ps -a`、`healthz`、`milvus-standalone` 容器日志，作为 artifact `milvus-standalone-logs` 上传。
+9. **清理**：停止并删除 `milvus-standalone` 容器。
 
 ## 3. 部署脚本关键点
 
@@ -64,9 +65,9 @@
 
 ## 5. 操作结论（实测）
 
-- **CI 运行**：开启鉴权后最新 `Milvus Standalone CI`（workflow run `52519373100`，commit `e5aa8c3`）全部通过，总耗时约 **1 分 15 秒**；日志确认容器注入 `-e COMMON_SECURITY_AUTHORIZATIONENABLED=true`，同一 job 内依次完成 Milvus 部署、`pytest`、端到端 demo 和日志上传。
+- **CI 运行**：最新 `Milvus Standalone CI`（workflow run `52549107399`，commit `d9b209c`）全部通过，总耗时约 **1 分 35 秒**；日志确认容器注入 `-e COMMON_SECURITY_AUTHORIZATIONENABLED=true`，同一 job 内依次完成 Milvus 部署、`pytest`、端到端 demo、图片向量检索 demo 和日志上传。
 - **Milvus 部署**：下载 `standalone_embed.sh`（v3.0.8 tag）→ 强制 `MILVUS_IMAGE=milvusdb/milvus:v3.0.8` + 注入鉴权环境变量 → 拉取镜像并启动，容器状态 `Up 5 seconds (healthy)`，端口 `2379 / 9091 / 19530` 正常映射；`scripts/wait_for_milvus.py` 第 1 次尝试即用 token 连上 gRPC 19530（`collections=[]`）。
-- **测试结果**：`11 passed in 29.92s`，覆盖 schema/索引创建、insert、count(*)、条件查询、前缀 like、向量检索（最近邻 `doc_id=2`，`score=1.0`）、带过滤的向量检索、upsert 覆盖、delete（按主键/按 filter）、客户端与服务端维度校验，以及**开启鉴权时无凭据连接被拒绝**。
-- **Demo 输出**：`insert → 4 rows`；`query category == vector-db → doc_id 2,4`；`search unit(1) → doc_id 2 (score 1.0)`；`filtered search → doc_id 2,4`；`upsert doc_id=3 → year 2026, 仍 4 rows`；`delete doc_id=4 → 3 rows`。
+- **测试结果**：`15 passed in 39.20s`，覆盖 schema/索引创建、insert、count(*)、条件查询、前缀 like、向量检索（最近邻 `doc_id=2`，`score=1.0`）、带过滤的向量检索、upsert 覆盖、delete（按主键/按 filter）、客户端与服务端维度校验、**开启鉴权时无凭据连接被拒绝**，以及 4 项图片向量检索用例（原图存 runner 本地临时目录、向量与 URI 存 Milvus、JPEG 变体检索命中原图并取回校验 sha256）。
+- **Demo 输出**：文本 demo：`insert → 4 rows`；`query category == vector-db → doc_id 2,4`；`search unit(1) → doc_id 2 (score 1.0)`；`filtered search → doc_id 2,4`；`upsert doc_id=3 → year 2026, 仍 4 rows`；`delete doc_id=4 → 3 rows`。图片 demo：`images stored in Milvus: 4`；`red_circle` 变体查询 Top-1 `image_id=1, score=0.9972`，Top-2 `orange_bars, score=0.2278`；按 URI 取回原图 `465 bytes`，`sha256_match=True`。
 - **可复现性**：`docs`、代码与 workflow 均在同一个仓库；每次 push / PR 自动执行，失败时可通过 artifact `milvus-standalone-logs` 查看 `docker ps -a`、`healthz` 与 Milvus 容器日志。
-- **结论**：GitHub Actions 托管 runner 完全可以用官方 standalone 安装脚本拉起开启鉴权的 Milvus v3.0.8 单机版，作为本仓库集成测试的真实后端；固定镜像 tag + 超时保护 + 健康检查 + 统一鉴权 + 日志 artifact 是保证 CI 稳定的关键点。
+- **结论**：GitHub Actions 托管 runner 完全可以用官方 standalone 安装脚本拉起开启鉴权的 Milvus v3.0.8 单机版，作为本仓库集成测试的真实后端；即使没有 MinIO/S3，也可用本地文件存储 + 生成的测试图片跑通图片向量检索链路（方案见 [image-vector-search.md](./image-vector-search.md)）。
