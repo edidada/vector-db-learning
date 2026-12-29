@@ -14,6 +14,7 @@
 | 向量数据库 | Milvus v3.0.8 standalone（镜像 `milvusdb/milvus:v3.0.8`，内嵌 etcd + 本地存储） |
 | Python SDK | `pymilvus==3.0.7` |
 | 测试框架 | `pytest>=8.0`（实测解析到 pytest 9.2.0，Python 3.12.16） |
+| 鉴权 | 开启：`COMMON_SECURITY_AUTHORIZATIONENABLED=true`；CI 新实例默认超级用户 `root` / 初始密码 `Milvus`，workflow 通过 `MILVUS_TOKEN=root:Milvus` 使用 |
 | Action 版本 | `actions/checkout@v7`、`actions/setup-python@v6`、`actions/upload-artifact@v7` |
 
 > 硬件说明：Milvus standalone 单容器在 4C/16G runner 上运行毫无压力（本次测试数据只有 4 条 8 维向量）；
@@ -28,12 +29,13 @@
 3. **部署 Milvus standalone 安装包**：`bash scripts/deploy_milvus_standalone.sh`
    - 下载 Milvus 官方 v3.0.8 tag 的 `scripts/standalone_embed.sh` 安装脚本到 `${RUNNER_TEMP}/milvus-standalone`；
    - 把脚本内的 `MILVUS_IMAGE` 强制改为 `milvusdb/milvus:v3.0.8`（官方 tag v3.0.8 的脚本里写的还是 `v3.0.7`）；
+   - **与 WSL 二进制部署保持一致**：向 `standalone_embed.sh` 的 `docker run` 参数注入 `-e COMMON_SECURITY_AUTHORIZATIONENABLED=true`，开启鉴权（新实例默认 `root` / `Milvus`）；
    - 执行 `bash standalone_embed.sh start`：脚本先 `docker run` 准备数据目录权限，再启动 `milvus-standalone` 容器，
      暴露 gRPC `19530`、HTTP 健康检查 `9091`、etcd `2379`，并等待容器 healthy；
    - 外层用 `timeout 420` 包裹，避免容器起不来时无限等待；失败时打印 `docker ps -a` 与 `docker logs`；
    - 最后轮询 `http://127.0.0.1:9091/healthz` 确认 HTTP 健康检查通过。
-4. **等待 gRPC 端口可用**：`python scripts/wait_for_milvus.py`，先 TCP 探测 19530，再用 `MilvusClient.list_collections()` 确认可服务。
-5. **运行本仓库测试**：`pytest`（`tests/test_milvus_store.py`，覆盖建表、插入、过滤查询、计数、向量检索、过滤检索、upsert、删除、维度校验）。
+4. **等待 gRPC 端口可用**：`python scripts/wait_for_milvus.py`，先 TCP 探测 19530，再用 `MilvusClient(uri, token=MILVUS_TOKEN).list_collections()` 确认可服务。
+5. **运行本仓库测试**：`pytest`（`tests/test_milvus_store.py`，11 项：建表、插入、过滤查询、计数、向量检索、过滤检索、upsert、删除、维度校验、客户端维度保护、开启鉴权时无凭据拒绝）。
 6. **运行端到端示例**：`python -m vector_db_learning.demo`，走一遍 `insert → query → search → filtered search → upsert → delete`。
 7. **收集与上传日志**：无论成功失败都收集 `docker ps -a`、`healthz`、`milvus-standalone` 容器日志，作为 artifact `milvus-standalone-logs` 上传。
 8. **清理**：停止并删除 `milvus-standalone` 容器。
@@ -58,12 +60,13 @@
 | 2 | `standalone_embed.sh` 的 `wait_for_milvus_running` 是死循环，容器异常时会一直等 | 脚本没有超时退出逻辑 | 外层用 `timeout --kill-after=15 420` 包裹，并补充 HTTP 健康检查与失败诊断日志 |
 | 3 | 首次 CI：3 个向量检索用例报 `KeyError: 'id'`（`pymilvus/client/search_result.py` 的 `Hit.__getitem__`） | pymilvus 3.x 的 `Hit` 不再把主键放在 `"id"` 键下，而是直接放在**主键字段名** `"doc_id"` 下（结构为 `{doc_id: 2, distance: 1.0, entity: {...}}`）；2.x 旧格式才是 `"id"` | `store.search()` 改为先读 `hit.get("doc_id")`，取不到再回退 `hit.get("id")`，同时兼容 pymilvus 2.x / 3.x；修复后 10 个用例全部通过 |
 | 4 | 本地 Windows 提交时 git 提示 `LF will be replaced by CRLF` | Windows 上 `core.autocrlf` 导致工作区换行符转换警告 | 仓库内文件在 git index 中保持 LF（`git ls-files --eol` 确认 `i/lf`），runner 上 checkout 后脚本正常执行；无需额外处理 |
+| 5 | 开启鉴权后，无凭据的 `wait_for_milvus.py` / `pytest` / `demo` 会被拒绝 | 服务端开启 `COMMON_SECURITY_AUTHORIZATIONENABLED=true` 后所有请求需携带 token 或用户名/密码 | workflow 设置 `MILVUS_TOKEN=root:Milvus`；`wait_for_milvus.py`、`tests/conftest.py`、`demo.py` 读取该环境变量并传给 `MilvusClient` / `DocumentStore`；CI 中新增的鉴权用例验证无凭据连接确实被拒绝 |
 
 ## 5. 操作结论（实测）
 
-- **CI 运行**：`Milvus Standalone CI`（workflow run `52450497339`，commit `46ceded`）全部通过，总耗时约 **1 分 23 秒**；同一 job 内依次完成 Milvus 部署、`pytest`、端到端 demo 和日志上传。
-- **Milvus 部署**：下载 `standalone_embed.sh`（v3.0.8 tag）→ 强制 `MILVUS_IMAGE=milvusdb/milvus:v3.0.8` → 拉取镜像并启动，容器状态 `Up 5 seconds (healthy)`，端口 `2379 / 9091 / 19530` 正常映射；`scripts/wait_for_milvus.py` 第 1 次尝试即连上 gRPC 19530（`collections=[]`）。
-- **测试结果**：`10 passed in 29.81s`，覆盖 schema/索引创建、insert、count(*)、条件查询、前缀 like、向量检索（最近邻 `doc_id=2`，`score=1.0`）、带过滤的向量检索、upsert 覆盖、delete（按主键/按 filter）、客户端与服务端维度校验。
+- **CI 运行**：开启鉴权后最新 `Milvus Standalone CI`（workflow run `52519373100`，commit `e5aa8c3`）全部通过，总耗时约 **1 分 15 秒**；日志确认容器注入 `-e COMMON_SECURITY_AUTHORIZATIONENABLED=true`，同一 job 内依次完成 Milvus 部署、`pytest`、端到端 demo 和日志上传。
+- **Milvus 部署**：下载 `standalone_embed.sh`（v3.0.8 tag）→ 强制 `MILVUS_IMAGE=milvusdb/milvus:v3.0.8` + 注入鉴权环境变量 → 拉取镜像并启动，容器状态 `Up 5 seconds (healthy)`，端口 `2379 / 9091 / 19530` 正常映射；`scripts/wait_for_milvus.py` 第 1 次尝试即用 token 连上 gRPC 19530（`collections=[]`）。
+- **测试结果**：`11 passed in 29.92s`，覆盖 schema/索引创建、insert、count(*)、条件查询、前缀 like、向量检索（最近邻 `doc_id=2`，`score=1.0`）、带过滤的向量检索、upsert 覆盖、delete（按主键/按 filter）、客户端与服务端维度校验，以及**开启鉴权时无凭据连接被拒绝**。
 - **Demo 输出**：`insert → 4 rows`；`query category == vector-db → doc_id 2,4`；`search unit(1) → doc_id 2 (score 1.0)`；`filtered search → doc_id 2,4`；`upsert doc_id=3 → year 2026, 仍 4 rows`；`delete doc_id=4 → 3 rows`。
 - **可复现性**：`docs`、代码与 workflow 均在同一个仓库；每次 push / PR 自动执行，失败时可通过 artifact `milvus-standalone-logs` 查看 `docker ps -a`、`healthz` 与 Milvus 容器日志。
-- **结论**：GitHub Actions 托管 runner 完全可以用官方 standalone 安装脚本拉起 Milvus v3.0.8 单机版，作为本仓库集成测试的真实后端；固定镜像 tag + 超时保护 + 健康检查 + 日志 artifact 是保证 CI 稳定的四个关键点。
+- **结论**：GitHub Actions 托管 runner 完全可以用官方 standalone 安装脚本拉起开启鉴权的 Milvus v3.0.8 单机版，作为本仓库集成测试的真实后端；固定镜像 tag + 超时保护 + 健康检查 + 统一鉴权 + 日志 artifact 是保证 CI 稳定的关键点。
