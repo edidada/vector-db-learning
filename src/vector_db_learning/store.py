@@ -176,5 +176,10 @@ class DocumentStore:
         hits: list[dict] = []
         for hit in results[0]:
             entity = hit["entity"] if "entity" in hit else {}
-            hits.append({"doc_id": hit["id"], "score": hit["distance"], **entity})
+            # pymilvus 3.x 的 Hit 把主键直接放在主键字段名（doc_id）下；
+            # 2.x 旧格式是 "id"，这里两种都兼容。
+            doc_id = hit.get("doc_id")
+            if doc_id is None:
+                doc_id = hit.get("id")
+            hits.append({"doc_id": doc_id, "score": hit["distance"], **entity})
         return hits
