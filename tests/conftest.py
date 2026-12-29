@@ -1,0 +1,81 @@
+"""pytest 公共 fixture：每个测试使用独立 collection，结束后清理。"""
+
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+
+from vector_db_learning.store import DocumentStore
+
+MILVUS_URI = os.environ.get("MILVUS_URI", "http://127.0.0.1:19530")
+DIM = 8
+
+
+def unit(index: int, dim: int = DIM) -> list[float]:
+    """第 index 维为 1、其余为 0 的单位向量。"""
+    vec = [0.0] * dim
+    vec[index % dim] = 1.0
+    return vec
+
+
+@pytest.fixture(scope="session")
+def milvus_uri() -> str:
+    return MILVUS_URI
+
+
+@pytest.fixture
+def store(milvus_uri: str):
+    """每个测试独立的空 collection（类似临时表）。"""
+    name = f"test_kb_docs_{uuid.uuid4().hex[:8]}"
+    s = DocumentStore(uri=milvus_uri, collection_name=name, dim=DIM)
+    s.ensure_collection()
+    try:
+        yield s
+    finally:
+        s.drop()
+
+
+@pytest.fixture
+def docs() -> list[dict]:
+    return [
+        {
+            "doc_id": 1,
+            "title": "PostgreSQL MVCC",
+            "category": "rdbms",
+            "published_year": 2024,
+            "content": "Relational databases use WAL and MVCC for isolation.",
+            "embedding": unit(0),
+        },
+        {
+            "doc_id": 2,
+            "title": "Milvus HNSW Index",
+            "category": "vector-db",
+            "published_year": 2025,
+            "content": "HNSW is a graph-based ANN index.",
+            "embedding": unit(1),
+        },
+        {
+            "doc_id": 3,
+            "title": "Redis In-Memory Store",
+            "category": "kv",
+            "published_year": 2023,
+            "content": "Redis keeps data in memory.",
+            "embedding": unit(2),
+        },
+        {
+            "doc_id": 4,
+            "title": "Milvus Hybrid Search",
+            "category": "vector-db",
+            "published_year": 2026,
+            "content": "Hybrid search combines dense and sparse retrieval.",
+            "embedding": unit(3),
+        },
+    ]
+
+
+@pytest.fixture
+def loaded_store(store: DocumentStore, docs: list[dict]) -> DocumentStore:
+    store.insert(docs)
+    return store
