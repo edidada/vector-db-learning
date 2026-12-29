@@ -11,10 +11,11 @@
 from __future__ import annotations
 
 import pytest
+from pymilvus import MilvusClient
 
 from vector_db_learning.store import DocumentStore
 
-from conftest import unit  # noqa: E402  (pytest 会把 tests 目录加入 sys.path)
+from conftest import MILVUS_TOKEN, unit  # noqa: E402  (pytest 会把 tests 目录加入 sys.path)
 
 
 def test_schema_fields_created(store: DocumentStore) -> None:
@@ -122,3 +123,14 @@ def test_server_rejects_wrong_dimension(store: DocumentStore) -> None:
     with pytest.raises(Exception) as excinfo:
         store.insert([bad])
     assert "dim" in str(excinfo.value).lower()
+
+
+@pytest.mark.skipif(
+    not MILVUS_TOKEN,
+    reason="Milvus authorization is disabled when MILVUS_TOKEN is not set",
+)
+def test_requires_credentials_when_authorization_enabled(milvus_uri: str) -> None:
+    """服务端开启鉴权（common.security.authorizationEnabled=true）时，无凭据连接必须被拒绝。"""
+    with pytest.raises(Exception):
+        client = MilvusClient(uri=milvus_uri, timeout=5)
+        client.list_collections()

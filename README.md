@@ -52,7 +52,7 @@
 | --- | --- |
 | `src/vector_db_learning/store.py` | `DocumentStore`：基于 `MilvusClient` 的单表 DAO 示例，覆盖建表、insert、query、count、search、upsert、delete，每个方法标注等价 SQL |
 | `src/vector_db_learning/demo.py` | 端到端示例：`python -m vector_db_learning.demo` |
-| `tests/test_milvus_store.py` | 针对真实 Milvus 实例的集成测试（`pytest`） |
+| `tests/test_milvus_store.py` | 针对真实 Milvus 实例的集成测试（`pytest`），含开启鉴权时的无凭据拒绝用例 |
 | `scripts/deploy_milvus_standalone.sh` | 在 GitHub Actions runner 上部署 Milvus v3.0.8 standalone 安装包 |
 | `scripts/wait_for_milvus.py` | 等待 Milvus gRPC 19530 就绪 |
 | `scripts/fetch_milvus_payload.py` | 从官方 `milvusdb/milvus:v3.0.8` 镜像提取二进制/配置/依赖库载荷（供 WSL 二进制部署，逐层校验 sha256） |
@@ -61,10 +61,10 @@
 | `docs/milvus-standalone-github-actions.md` | Milvus standalone 在 GitHub Actions 中的部署步骤、版本、问题与结论 |
 | `docs/milvus-wsl-binary-sop.md` | **WSL 二进制部署与运维 SOP**：新建 `milvus` 用户、提取官方镜像载荷、systemd 托管、启停/日志/备份/升级/卸载 |
 
-本地运行（需要已有可访问的 Milvus，或 `pip install "pymilvus[milvus_lite]"` 后用 `MILVUS_URI=./milvus_demo.db`）：
+本地运行（需要已有可访问的 Milvus，或 `pip install "pymilvus[milvus_lite]"` 后用 `MILVUS_URI=./milvus_demo.db`；服务端开启鉴权时再加 `MILVUS_TOKEN=root:<密码>` 或 `MILVUS_USER`/`MILVUS_PASSWORD`）：
 
 ```bash
 python -m pip install -e ".[dev]"
-MILVUS_URI=http://127.0.0.1:19530 pytest
-MILVUS_URI=http://127.0.0.1:19530 python -m vector_db_learning.demo
+MILVUS_TOKEN=root:<密码> MILVUS_URI=http://127.0.0.1:19530 pytest
+MILVUS_TOKEN=root:<密码> MILVUS_URI=http://127.0.0.1:19530 python -m vector_db_learning.demo
 ```

@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from pymilvus import MilvusClient
 
 URI = os.environ.get("MILVUS_URI", "http://127.0.0.1:19530")
+TOKEN = os.environ.get("MILVUS_TOKEN", "")
 TIMEOUT = float(os.environ.get("MILVUS_WAIT_TIMEOUT", "180"))
 
 
@@ -47,7 +48,8 @@ def main() -> int:
             time.sleep(2)
             continue
         try:
-            client = MilvusClient(uri=URI, timeout=5)
+            # 服务端开启鉴权时用 MILVUS_TOKEN=user:password 探测；未开启时传空 token 即可
+            client = MilvusClient(uri=URI, token=TOKEN, timeout=5)
             collections = client.list_collections()
             print(f"Milvus is ready at {URI} (attempt {attempt}, collections={collections})")
             return 0

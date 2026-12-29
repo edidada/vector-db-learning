@@ -45,6 +45,20 @@ curl -fsSL --retry 3 --retry-delay 5 \
 sed -i "s|^MILVUS_IMAGE=.*|MILVUS_IMAGE=${MILVUS_IMAGE}|" standalone_embed.sh
 grep -n "^MILVUS_IMAGE=" standalone_embed.sh
 
+# 与 WSL 二进制部署保持一致：开启鉴权（默认超级用户 root / 初始密码 Milvus，CI 里由 MILVUS_TOKEN 使用）
+if ! grep -q "COMMON_SECURITY_AUTHORIZATIONENABLED" standalone_embed.sh; then
+  python3 - <<'PY'
+from pathlib import Path
+p = Path("standalone_embed.sh")
+s = p.read_text()
+needle = "        -e DEPLOY_MODE=STANDALONE \\\n"
+if "COMMON_SECURITY_AUTHORIZATIONENABLED" not in s:
+    s = s.replace(needle, needle + "        -e COMMON_SECURITY_AUTHORIZATIONENABLED=true \\\n")
+p.write_text(s)
+PY
+fi
+grep -n "COMMON_SECURITY_AUTHORIZATIONENABLED" standalone_embed.sh
+
 # standalone_embed.sh 内部使用 sudo docker，runner 上或安装了 sudo 的环境可直接运行
 echo "[2/4] 启动 Milvus standalone（镜像 ${MILVUS_IMAGE}）"
 if ! timeout --kill-after=15 "${START_TIMEOUT}" bash standalone_embed.sh start; then

@@ -22,6 +22,8 @@ jobs:
     env:
       MILVUS_VERSION: "3.0.8"
       MILVUS_URI: "http://127.0.0.1:19530"
+      # 与 WSL 部署一致：服务端开启鉴权，CI 中新实例的默认超级用户 root / 初始密码 Milvus
+      MILVUS_TOKEN: "root:Milvus"
     steps:
       - name: Checkout
         uses: actions/checkout@v7

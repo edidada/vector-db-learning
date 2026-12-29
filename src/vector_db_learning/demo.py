@@ -61,7 +61,15 @@ SAMPLE_DOCS = [
 
 def main() -> None:
     uri = os.environ.get("MILVUS_URI", DEFAULT_URI)
-    store = DocumentStore(uri=uri, collection_name=COLLECTION, dim=DIM)
+    # 服务端开启鉴权时：export MILVUS_TOKEN=root:<密码>（或 MILVUS_USER/MILVUS_PASSWORD）
+    store = DocumentStore(
+        uri=uri,
+        collection_name=COLLECTION,
+        dim=DIM,
+        token=os.environ.get("MILVUS_TOKEN") or None,
+        user=os.environ.get("MILVUS_USER") or None,
+        password=os.environ.get("MILVUS_PASSWORD") or None,
+    )
     store.ensure_collection(recreate=True)
 
     try:

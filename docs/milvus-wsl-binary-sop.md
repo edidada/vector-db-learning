@@ -18,7 +18,8 @@
 | 数据路径 | `/var/lib/milvus`（挂载卷） | `/var/lib/milvus`（本地目录，owner `milvus`） |
 | 配置文件 | `embedEtcd.yaml`、`user.yaml` + 镜像内 `configs/milvus.yaml` | 相同，放在 `/opt/milvus/configs/` |
 | 健康检查 | `http://127.0.0.1:9091/healthz` | 相同（返回 `OK`） |
-| 测试套件 | `pytest`（10 项）+ `python -m vector_db_learning.demo` | 相同：**10 passed in 30.31s**，demo 输出一致 |
+| 鉴权 | 开启：部署脚本向容器注入 `COMMON_SECURITY_AUTHORIZATIONENABLED=true`，CI 用默认 `root:Milvus` | 开启：systemd unit 设置 `COMMON_SECURITY_AUTHORIZATIONENABLED=true`，默认密码已修改为强密码（存 `/root/milvus_wsl_credentials.txt`） |
+| 测试套件 | `pytest`（11 项，含鉴权拒绝用例）+ `python -m vector_db_learning.demo` | 相同：**11 passed in 30.44s**（`MILVUS_TOKEN` 从凭据文件读取），demo 输出一致 |
 
 二进制文件 sha256：`ca85e665edeb51e51a30c76487c0fbc468eaf00a6f96da9dedc4c7264a02ab6c`（`/opt/milvus/bin/milvus`）。
 
@@ -34,10 +35,11 @@
 | 磁盘可用 | 约 916 GB（部署前） |
 | 专用用户 | `milvus`（uid 1001，`/bin/bash`，家目录 `/home/milvus`） |
 | 用户密码 | 通过 `chpasswd` 设置；**不在公开仓库记录**，保存在本机 `/root/milvus_wsl_credentials.txt`（`chmod 600`，仅 root 可读） |
+| Milvus 鉴权 | 已开启（`COMMON_SECURITY_AUTHORIZATIONENABLED=true`）；超级用户 `root`，默认密码 `Milvus` 已修改为强密码，同样只记录在 `/root/milvus_wsl_credentials.txt` 的 `milvus_root_password` / `milvus_token` 字段中 |
 | Python 虚拟环境 | `/home/milvus/.venv`：Python 3.12.3、`pymilvus==3.0.7`、`pytest 9.2.0` |
 | 服务管理 | systemd unit：`/etc/systemd/system/milvus-standalone.service`（已 `enable`，随 WSL 启动自启） |
 
-> 安全提示：WSL 默认登录用户仍为 `wdidada`，未修改 `/etc/wsl.conf`。Milvus 默认未开启鉴权，仅监听本机 WSL 网络；不要把 19530 暴露到公网。
+> 安全提示：WSL 默认登录用户仍为 `wdidada`，未修改 `/etc/wsl.conf`。Milvus 已开启鉴权，连接需 `root:<密码>`（Attu 填 Username `root` + Password）；不要把 19530 暴露到公网。
 
 ---
 
@@ -160,6 +162,7 @@ Environment=ETCD_DATA_DIR=/var/lib/milvus/etcd
 Environment=ETCD_CONFIG_PATH=/opt/milvus/configs/embedEtcd.yaml
 Environment=COMMON_STORAGETYPE=local
 Environment=DEPLOY_MODE=STANDALONE
+Environment=COMMON_SECURITY_AUTHORIZATIONENABLED=true
 ExecStart=/opt/milvus/bin/milvus run standalone
 Restart=on-failure
 RestartSec=5
@@ -176,7 +179,7 @@ systemctl enable --now milvus-standalone.service
 '
 ```
 
-`LD_LIBRARY_PATH`、`LD_PRELOAD`、`OPENSSL_MODULES`、`OPENBLAS_NUM_THREADS`、`MALLOC_CONF` 均照搬官方镜像的环境变量；`ETCD_*`、`COMMON_STORAGETYPE`、`DEPLOY_MODE` 与 GitHub Actions 的 `standalone_embed.sh` 一致。
+`LD_LIBRARY_PATH`、`LD_PRELOAD`、`OPENSSL_MODULES`、`OPENBLAS_NUM_THREADS`、`MALLOC_CONF` 均照搬官方镜像的环境变量；`ETCD_*`、`COMMON_STORAGETYPE`、`DEPLOY_MODE`、`COMMON_SECURITY_AUTHORIZATIONENABLED=true` 与 GitHub Actions 的 `standalone_embed.sh`（已由部署脚本注入鉴权变量）一致。
 
 ### 4.6 启动验证
 
@@ -193,25 +196,42 @@ wsl -u root bash -lc '
 
 实测：启动约 2–4 秒后 `/healthz` 返回 `OK`，服务 `active (running)`，三个端口均监听在 `*`。
 
+### 4.7 开启鉴权并修改 root 默认密码（已执行）
+
+开启前 `client.list_collections()` 无需凭据即可访问；开启后无凭据连接被拒绝。步骤：
+
+1. systemd unit 已加入 `Environment=COMMON_SECURITY_AUTHORIZATIONENABLED=true`（也可写在 `/opt/milvus/configs/user.yaml`：`common.security.authorizationEnabled: true`），`systemctl daemon-reload && systemctl restart milvus-standalone`。
+2. 开启后默认超级用户 `root`、初始密码 `Milvus`；登录成功后立即修改默认密码（pymilvus 3.0.7 签名）：
+
+```python
+from pymilvus import MilvusClient
+c = MilvusClient(uri="http://127.0.0.1:19530", token="root:Milvus", timeout=10)
+c.update_password(user_name="root", old_password="Milvus", new_password="<强密码>")
+```
+
+3. 实测结果：无凭据连接报 `MilvusException (code=2)` 被拒绝；新 token 可列出 `kb_docs` 并查到 4 条数据；旧 `root:Milvus` 被拒绝（`_InactiveRpcError`）。新密码与 `milvus_token=root:<新密码>` 追加记录在 `/root/milvus_wsl_credentials.txt`（root-only，不进入公开仓库）。
+4. Attu 连接时填写：Milvus Address `http://localhost:19530`，Username `root`，Password `<新密码>`；开启后 Attu 的 Users/RBAC 页面可正常使用。
+
 ---
 
-## 5. 验证：与 CI 同一套测试
+## 5. 验证：与 CI 同一套鉴权开启后的测试
 
 ```bash
 wsl -u root bash -lc '
+  TOKEN=$(grep "^milvus_token=" /root/milvus_wsl_credentials.txt | cut -d= -f2-)
   cd /mnt/d/develops/git/github/db/vector-db-learning
-  runuser -u milvus -- env MILVUS_URI=http://127.0.0.1:19530 \
-    /home/milvus/.venv/bin/pytest -q
-  runuser -u milvus -- env MILVUS_URI=http://127.0.0.1:19530 PYTHONPATH=src \
+  runuser -u milvus -- env MILVUS_URI=http://127.0.0.1:19530 MILVUS_TOKEN="$TOKEN" \
+    /home/milvus/.venv/bin/pytest -q -p no:cacheprovider
+  runuser -u milvus -- env MILVUS_URI=http://127.0.0.1:19530 MILVUS_TOKEN="$TOKEN" PYTHONPATH=src \
     /home/milvus/.venv/bin/python -m vector_db_learning.demo
 '
 ```
 
-实测结果（2026-12-29）：
+实测结果（2026-12-29，鉴权开启）：
 
-- `pytest -q`：**10 passed in 30.31s**（仅出现一条 `.pytest_cache` 无法写入 `/mnt/d` 的 drvfs 警告，不影响结果；可加 `-p no:cacheprovider` 消除）。
-- `demo` 输出与 GitHub Actions 一致：insert 4 rows → query `category == vector-db` 返回 `doc_id` 2、4 → search `unit(1)` 最近为 `doc_id=2 (score=1.0)` → filtered search 2、4 → upsert `doc_id=3` 后仍 4 rows → delete `doc_id=4` 后 3 rows。
-- 健康检查：`curl -fsS http://127.0.0.1:9091/healthz` → `OK`；服务状态 `active (running)`，`MemoryCurrent≈324–339MB`。
+- `pytest -q -p no:cacheprovider`：**11 passed in 30.44s**（10 个 CRUD/检索用例 + 1 个“开启鉴权时无凭据连接必须被拒绝”用例）；不加 `-p no:cacheprovider` 时仅多一条 `.pytest_cache` 无法写入 `/mnt/d` 的 drvfs 警告，不影响结果。
+- `demo` 输出与 GitHub Actions 一致：insert 4 rows → query `category == vector-db` 返回 `doc_id` 2、4 → search `unit(1)` 最近为 `doc_id=2 (score=1.0)` → filtered search 2、4 → upsert `doc_id=3` 后仍 4 rows → delete `doc_id=4` 后 3 rows；持久化集合 `kb_docs` 仍保持 4 条不变。
+- 健康检查：`curl -fsS http://127.0.0.1:9091/healthz` → `OK`；服务状态 `active (running)`，`MemoryCurrent≈234MB`（重启后空闲时）。
 
 ---
 
@@ -232,6 +252,10 @@ wsl -u root bash -lc '
 | 以 milvus 用户执行运维命令 | `wsl -u root runuser -u milvus -- <cmd>`，或 Windows 侧 `wsl -u milvus` 直接进入（登录 shell 也可 `su - milvus` 输密码） |
 | 查看进程资源 | `wsl -u root systemctl show milvus-standalone -p MainPID -p MemoryCurrent -p ActiveState -p User` |
 | 查看二进制/配置校验值 | `wsl bash -lc 'sha256sum /opt/milvus/bin/milvus /etc/systemd/system/milvus-standalone.service'` |
+| 查看鉴权配置 | `wsl -u root bash -lc 'grep AUTHORIZATION /etc/systemd/system/milvus-standalone.service'` |
+| 修改 Milvus root 密码 | 用 `MilvusClient(uri=..., token="root:<旧密码>").update_password(user_name="root", old_password="<旧密码>", new_password="<新密码>")`，并同步更新 `/root/milvus_wsl_credentials.txt` |
+| 从本机取 token（不落盘回显） | `wsl -u root bash -lc 'TOKEN=$(grep "^milvus_token=" /root/milvus_wsl_credentials.txt \| cut -d= -f2-); ... env MILVUS_TOKEN="$TOKEN" ...'` |
+| Attu 连接填写 | Address `http://localhost:19530`，Username `root`，Password 见 `/root/milvus_wsl_credentials.txt` 的 `milvus_root_password`，TLS 关闭，Database `default` |
 
 ### 6.1 备份
 
@@ -287,12 +311,15 @@ wsl -u root bash -lc '
 | 5 | `pytest` 提示 `.pytest_cache` 无法写入 `/mnt/d/...` | WSL 访问 Windows 盘符（drvfs）权限受限 | 不影响测试结果；加 `-p no:cacheprovider` 可消除，或把仓库放到 WSL 原生文件系统 |
 | 6 | 虚拟环境里直接 `python -m vector_db_learning.demo` 报 `No module named vector_db_learning` | venv 只装了 pymilvus/pytest，未安装本仓库包 | 加 `PYTHONPATH=src`（或 `pip install -e ".[dev]"`）运行 |
 | 7 | `milvus version` 子命令报 `unknown command : version` | v3.0.8 二进制只支持 `milvus run [server type]` | 版本以镜像 tag/digest 为准，不在运维脚本中调用 `milvus version` |
+| 8 | Attu 提示 `Milvus authorization is not enabled. Enable it via common.security.authorizationEnabled ...` | 服务端未开启鉴权，Attu 的 Users/RBAC 页面给出提示（非报错） | 在 systemd unit 增加 `Environment=COMMON_SECURITY_AUTHORIZATIONENABLED=true` 并重启；GitHub Actions 的部署脚本同步向容器注入该环境变量，保持两边一致 |
+| 9 | 开启鉴权后无凭据的 `MilvusClient`、`pytest`、`demo` 连接失败 | 所有请求都需要 token 或用户名/密码，默认 `root`/`Milvus` 必须尽快改密 | `DocumentStore` 新增 `token` / `user` / `password` 参数；测试与 demo 读取 `MILVUS_TOKEN`（或 `MILVUS_USER`/`MILVUS_PASSWORD`）环境变量；WSL 运行前从 `/root/milvus_wsl_credentials.txt` 取 token；CI 使用 `MILVUS_TOKEN=root:Milvus`；旧默认密码已验证被拒绝 |
 
 ---
 
 ## 8. 操作结论
 
 - 已在 WSL Ubuntu 24.04.1 中创建专用用户 **`milvus`**（带密码，凭证仅保存在 `/root/milvus_wsl_credentials.txt` 和交付说明中，不进入公开仓库），实现**非 root、二进制方式**部署 Milvus v3.0.8 standalone。
-- 部署与 GitHub Actions **同版本（v3.0.8，同镜像 digest）、同环境变量语义、同端口（19530/9091/2379）、同数据路径（/var/lib/milvus）**；用同一套测试验证：`10 passed in 30.31s`，demo 输出与 CI 一致。
-- 采用 **systemd 托管**（`milvus-standalone.service`，已 enable），支持开机自启、自动重启、journal 日志与标准启停；常驻内存约 0.3 GB，`/opt/milvus` 约 1.2 GB。
+- 部署与 GitHub Actions **同版本（v3.0.8，同镜像 digest）、同环境变量语义、同端口（19530/9091/2379）、同数据路径（/var/lib/milvus）、同鉴权开启状态**；同一套测试验证：**11 passed in 30.44s**（含无凭据拒绝用例），demo 输出与 CI 一致。
+- 鉴权已开启：默认 `root/Milvus` 已改为强密码（仅记录在本机 `/root/milvus_wsl_credentials.txt`），无凭据请求被拒绝；`kb_docs` 持久化集合（4 条示例数据）保留。
+- 采用 **systemd 托管**（`milvus-standalone.service`，已 enable），支持开机自启、自动重启、journal 日志与标准启停；重启后空闲常驻内存约 0.23 GB，`/opt/milvus` 约 1.2 GB。
 - 关键运维命令：`wsl -u root systemctl {status|start|stop|restart} milvus-standalone`、`wsl -u root journalctl -u milvus-standalone -f`、`curl -fsS http://127.0.0.1:9091/healthz`。

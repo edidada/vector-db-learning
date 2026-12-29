@@ -10,6 +10,9 @@ import pytest
 from vector_db_learning.store import DocumentStore
 
 MILVUS_URI = os.environ.get("MILVUS_URI", "http://127.0.0.1:19530")
+MILVUS_TOKEN = os.environ.get("MILVUS_TOKEN") or None
+MILVUS_USER = os.environ.get("MILVUS_USER") or None
+MILVUS_PASSWORD = os.environ.get("MILVUS_PASSWORD") or None
 DIM = 8
 
 
@@ -29,7 +32,14 @@ def milvus_uri() -> str:
 def store(milvus_uri: str):
     """每个测试独立的空 collection（类似临时表）。"""
     name = f"test_kb_docs_{uuid.uuid4().hex[:8]}"
-    s = DocumentStore(uri=milvus_uri, collection_name=name, dim=DIM)
+    s = DocumentStore(
+        uri=milvus_uri,
+        collection_name=name,
+        dim=DIM,
+        token=MILVUS_TOKEN,
+        user=MILVUS_USER,
+        password=MILVUS_PASSWORD,
+    )
     s.ensure_collection()
     try:
         yield s

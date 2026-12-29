@@ -32,14 +32,27 @@ class DocumentStore:
         dim: int = DEFAULT_DIM,
         metric_type: str = DEFAULT_METRIC,
         consistency_level: str = "Strong",
+        token: str | None = None,
+        user: str | None = None,
+        password: str | None = None,
         client: MilvusClient | None = None,
     ) -> None:
+        """token 传 "user:password"（等价于 Milvus 的 token 鉴权）；user/password 单独传也可。
+        服务端未开启鉴权（common.security.authorizationEnabled=false）时三者都不传即可。"""
         self.uri = uri
         self.collection_name = collection_name
         self.dim = dim
         self.metric_type = metric_type
         self.consistency_level = consistency_level
-        self.client = client if client is not None else MilvusClient(uri=uri)
+        if client is None:
+            auth: dict[str, str] = {}
+            if token:
+                auth["token"] = token
+            elif user:
+                auth["user"] = user
+                auth["password"] = password or ""
+            client = MilvusClient(uri=uri, **auth)
+        self.client = client
 
     # ------------------------------------------------------------------ DDL
     def ensure_collection(self, recreate: bool = False) -> "DocumentStore":
