@@ -95,6 +95,8 @@ hits = store.search(unit(0), top_k=3, filter_expr='category == "vector-db"')
 # hits: [{"doc_id": 2, "score": 0.0, "title": ..., "category": "vector-db", ...}, ...]
 ```
 
+> pymilvus 3.x 的 `search` 返回的 `Hit` 结构是 `{"doc_id": 2, "distance": 1.0, "entity": {...}}`——主键放在**主键字段名**下（不再是 2.x 的 `"id"`），`score` 是 `distance` 的别名。本仓库 `DocumentStore.search` 已对两种格式做兼容。
+
 ### 3.2 根本差异：精确查找 vs 近似最近邻（ANN）
 
 - **RDBMS**：`WHERE id = 42` 通过 B+ 树走 `O(log n)`，结果是**精确**的；`LIKE '%关键词%'` 用不上索引，全表扫。
