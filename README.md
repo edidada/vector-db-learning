@@ -55,9 +55,11 @@
 | `tests/test_milvus_store.py` | 针对真实 Milvus 实例的集成测试（`pytest`） |
 | `scripts/deploy_milvus_standalone.sh` | 在 GitHub Actions runner 上部署 Milvus v3.0.8 standalone 安装包 |
 | `scripts/wait_for_milvus.py` | 等待 Milvus gRPC 19530 就绪 |
+| `scripts/fetch_milvus_payload.py` | 从官方 `milvusdb/milvus:v3.0.8` 镜像提取二进制/配置/依赖库载荷（供 WSL 二进制部署，逐层校验 sha256） |
 | `.github/workflows/milvus-ci.yml` | CI：部署 Milvus standalone → 运行 pytest → 运行 demo → 上传日志 artifact |
 | `docs/vector-db-vs-rdbms.md` | **向量数据库 vs 关系数据库**（给 RDBMS 背景读者的对照文档） |
 | `docs/milvus-standalone-github-actions.md` | Milvus standalone 在 GitHub Actions 中的部署步骤、版本、问题与结论 |
+| `docs/milvus-wsl-binary-sop.md` | **WSL 二进制部署与运维 SOP**：新建 `milvus` 用户、提取官方镜像载荷、systemd 托管、启停/日志/备份/升级/卸载 |
 
 本地运行（需要已有可访问的 Milvus，或 `pip install "pymilvus[milvus_lite]"` 后用 `MILVUS_URI=./milvus_demo.db`）：
 
