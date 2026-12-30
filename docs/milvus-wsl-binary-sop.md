@@ -19,7 +19,7 @@
 | 配置文件 | `embedEtcd.yaml`、`user.yaml` + 镜像内 `configs/milvus.yaml` | 相同，放在 `/opt/milvus/configs/` |
 | 健康检查 | `http://127.0.0.1:9091/healthz` | 相同（返回 `OK`） |
 | 鉴权 | 开启：部署脚本向容器注入 `COMMON_SECURITY_AUTHORIZATIONENABLED=true`，CI 用默认 `root:Milvus` | 开启：systemd unit 设置 `COMMON_SECURITY_AUTHORIZATIONENABLED=true`，默认密码已修改为强密码（存 `/root/milvus_wsl_credentials.txt`） |
-| 测试套件 | `pytest`（15 项，含鉴权拒绝与图片向量检索）+ `python -m vector_db_learning.demo` + `python -m vector_db_learning.image_demo` | 相同：**15 passed in 40.57s**（`MILVUS_TOKEN` 从凭据文件读取），demo 输出一致 |
+| 测试套件 | `pytest`（17 项，含鉴权拒绝、图片向量检索、高像素辅助测试）+ `python -m vector_db_learning.demo` + `image_demo` + `high_res_benchmark` | 相同：**17 passed in 39.32s**（`MILVUS_TOKEN` 从凭据文件读取），demo 输出一致 |
 
 二进制文件 sha256：`ca85e665edeb51e51a30c76487c0fbc468eaf00a6f96da9dedc4c7264a02ab6c`（`/opt/milvus/bin/milvus`）。
 
@@ -231,9 +231,10 @@ wsl -u root bash -lc '
 
 实测结果（2026-12-29，鉴权开启）：
 
-- `pytest -q -p no:cacheprovider`：**15 passed in 40.57s**（原有 11 个 CRUD/鉴权用例 + 4 个图片向量检索用例）；不加 `-p no:cacheprovider` 时仅多一条 `.pytest_cache` 无法写入 `/mnt/d` 的 drvfs 警告，不影响结果。
+- `pytest -q -p no:cacheprovider`：**17 passed in 39.32s**（原有 11 个 CRUD/鉴权用例 + 4 个图片向量检索用例 + 2 个高像素辅助用例）；不加 `-p no:cacheprovider` 时仅多一条 `.pytest_cache` 无法写入 `/mnt/d` 的 drvfs 警告，不影响结果。
 - `demo` 输出与 GitHub Actions 一致：insert 4 rows → query `category == vector-db` 返回 `doc_id` 2、4 → search `unit(1)` 最近为 `doc_id=2 (score=1.0)` → filtered search 2、4 → upsert `doc_id=3` 后仍 4 rows → delete `doc_id=4` 后 3 rows；持久化集合 `kb_docs` 仍保持 4 条不变。
 - `image_demo`：入库 4 张测试图到临时 collection `image_assets_demo`（结束后 drop），`red_circle` JPEG 变体 Top-1 `score=0.9972`、Top-2 `orange_bars score=0.2278`，按 URI 取回原图 `465 bytes` 且 `sha256_match=True`；持久化集合 `kb_docs` 不受影响。
+- `high_res_benchmark`（`BENCH_SAMPLES=16 BENCH_GRID=32`）：通过 ScienceDB HTTP Range 抽样 16 张 GZMH-GLAND 1024×1024 PNG（9 train / 7 test），Milvus 入库 16 行 3072 维向量（HNSW/COSINE，入库 0.53s），同尺寸 JPEG(q=85) 变体查询 **Recall@1=1.0、Recall@3=1.0**，URI 取回原图 sha256 校验 16/16 通过，检索延迟 avg 17.522 ms / p50 16.931 ms / p95 19.985 ms；详见 [high-res-image-benchmark.md](./high-res-image-benchmark.md)。
 - 健康检查：`curl -fsS http://127.0.0.1:9091/healthz` → `OK`；服务状态 `active (running)`，`MemoryCurrent≈234MB`（重启后空闲时）。
 
 ---
@@ -322,7 +323,7 @@ wsl -u root bash -lc '
 ## 8. 操作结论
 
 - 已在 WSL Ubuntu 24.04.1 中创建专用用户 **`milvus`**（带密码，凭证仅保存在 `/root/milvus_wsl_credentials.txt` 和交付说明中，不进入公开仓库），实现**非 root、二进制方式**部署 Milvus v3.0.8 standalone。
-- 部署与 GitHub Actions **同版本（v3.0.8，同镜像 digest）、同环境变量语义、同端口（19530/9091/2379）、同数据路径（/var/lib/milvus）、同鉴权开启状态**；同一套测试验证：**15 passed in 40.57s**（含无凭据拒绝与图片向量检索用例），demo 输出与 CI 一致。
+- 部署与 GitHub Actions **同版本（v3.0.8，同镜像 digest）、同环境变量语义、同端口（19530/9091/2379）、同数据路径（/var/lib/milvus）、同鉴权开启状态**；同一套测试验证：**17 passed in 39.32s**（含无凭据拒绝、图片向量检索与高像素辅助用例），demo 输出与 CI 一致。
 - 鉴权已开启：默认 `root/Milvus` 已改为强密码（仅记录在本机 `/root/milvus_wsl_credentials.txt`），无凭据请求被拒绝；`kb_docs` 持久化集合（4 条示例数据）保留。
 - 采用 **systemd 托管**（`milvus-standalone.service`，已 enable），支持开机自启、自动重启、journal 日志与标准启停；重启后空闲常驻内存约 0.23 GB，`/opt/milvus` 约 1.2 GB。
 - 关键运维命令：`wsl -u root systemctl {status|start|stop|restart} milvus-standalone`、`wsl -u root journalctl -u milvus-standalone -f`、`curl -fsS http://127.0.0.1:9091/healthz`。

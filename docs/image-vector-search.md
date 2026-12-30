@@ -110,6 +110,7 @@ GitHub Actions 实测（commit `d9b209c`，run `52549107399`）：
 | 4 | 变体图片字节不同（PNG → JPEG） | 用 `sha256` 校验的是“取回的原图字节与入库原图一致”，不是查询图与原图字节一致；相似度由向量检索负责 |
 | 5 | 生产环境 URI 跨主机/权限问题 | 生产应使用带生命周期的对象存储（S3/OSS/MinIO）与可访问 URI，并限制 bucket 访问权限 |
 | 6 | 特征区分度的边界 | 8×8 RGB 网格适合验证链路与近似重复图检索；对旋转、裁剪、语义相似（不同图但同主题）效果有限，需要换成 CLIP/SigLIP 等语义 embedding |
+| 7 | 需要真实 1024×1024 高像素图片测试 | 见 [high-res-image-benchmark.md](./high-res-image-benchmark.md)：手动触发 `high-res-benchmark.yml`，从 GZMH-GLAND V3 通过 HTTP Range 抽样 1024 PNG，用 32×32 RGB（3072 维）入库 Milvus，不增加默认 PR CI 下载量 |
 
 ## 7. 操作结论
 

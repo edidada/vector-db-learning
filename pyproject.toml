@@ -17,6 +17,10 @@ dev = [
     "pytest>=8.0",
     "pillow>=10.0",
 ]
+bench = [
+    "pillow>=10.0",
+    "remotezip>=0.9",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

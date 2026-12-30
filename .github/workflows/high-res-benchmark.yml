@@ -1,0 +1,81 @@
+name: High-Res Image Benchmark (GZMH-GLAND)
+
+on:
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: "Number of 1024x1024 images sampled from GZMH-GLAND V3"
+        required: false
+        default: "32"
+      grid:
+        description: "RGB grid size for vectorization (dim = grid*grid*3, default 32 -> 3072)"
+        required: false
+        default: "32"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: high-res-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gzhm-gland-high-res-benchmark:
+    name: Sample GZMH-GLAND via HTTP Range and benchmark 1024px image retrieval
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MILVUS_VERSION: "3.0.8"
+      MILVUS_URI: "http://127.0.0.1:19530"
+      MILVUS_TOKEN: "root:Milvus"
+      BENCH_SAMPLES: ${{ inputs.samples }}
+      BENCH_GRID: ${{ inputs.grid }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies (bench extra)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[bench]"
+          python -c "import pymilvus, PIL, remotezip; print('pymilvus', pymilvus.__version__)"
+
+      - name: Deploy Milvus standalone install package
+        run: bash scripts/deploy_milvus_standalone.sh
+
+      - name: Wait for Milvus gRPC endpoint
+        run: python scripts/wait_for_milvus.py
+
+      - name: Run high-resolution image benchmark (GZMH-GLAND)
+        run: |
+          mkdir -p ci-artifacts
+          python -m vector_db_learning.high_res_benchmark | tee ci-artifacts/high-res-benchmark.txt
+
+      - name: Collect Milvus logs
+        if: always()
+        run: |
+          mkdir -p ci-artifacts
+          sudo docker ps -a > ci-artifacts/docker-ps.txt 2>&1 || true
+          curl -fsS http://127.0.0.1:9091/healthz > ci-artifacts/healthz.txt 2>&1 || true
+          sudo docker logs milvus-standalone > ci-artifacts/milvus-standalone.log 2>&1 || true
+
+      - name: Upload benchmark and Milvus logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gzhm-gland-high-res-benchmark
+          path: ci-artifacts/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Stop Milvus standalone
+        if: always()
+        run: |
+          sudo docker stop milvus-standalone >/dev/null 2>&1 || true
+          sudo docker rm milvus-standalone >/dev/null 2>&1 || true
