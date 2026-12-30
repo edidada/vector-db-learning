@@ -37,7 +37,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -e ".[dev,qdrant]"
-          python -c "import qdrant_client; print('qdrant-client', qdrant_client.__version__)"
+          python -c "import importlib.metadata; print('qdrant-client', importlib.metadata.version('qdrant-client'))"
 
       - name: Deploy Qdrant v1.21.0 with API key
         run: |
