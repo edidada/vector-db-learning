@@ -15,6 +15,14 @@ MILVUS_USER = os.environ.get("MILVUS_USER") or None
 MILVUS_PASSWORD = os.environ.get("MILVUS_PASSWORD") or None
 DIM = 8
 
+QDRANT_URL = os.environ.get("QDRANT_URL", "http://127.0.0.1:6333")
+QDRANT_API_KEY = os.environ.get("QDRANT_API_KEY") or None
+
+# 默认 Milvus CI 不部署 Qdrant，也不安装 qdrant-client；未设置 QDRANT_URL 时不收集 Qdrant 测试
+collect_ignore: list[str] = []
+if not os.environ.get("QDRANT_URL"):
+    collect_ignore.append("test_qdrant_store.py")
+
 
 def unit(index: int, dim: int = DIM) -> list[float]:
     """第 index 维为 1、其余为 0 的单位向量。"""

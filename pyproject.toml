@@ -21,6 +21,9 @@ bench = [
     "pillow>=10.0",
     "remotezip>=0.9",
 ]
+qdrant = [
+    "qdrant-client==1.21.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
