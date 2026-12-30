@@ -88,7 +88,7 @@ MILVUS_URI=http://127.0.0.1:19530 MILVUS_TOKEN=root:<密码> \
 PYTHONPATH=src pytest -q -p no:cacheprovider
 ```
 
-- 测试结果：`15 passed in 40.57s`（原有 11 项 + 图片检索 4 项）。
+- 测试结果：`15 passed in 40.57s`（当时为原有 11 项 + 图片检索 4 项；后续加入高像素辅助测试 2 项，当前完整套件为 17 项）。
 - `python -m vector_db_learning.image_demo` 输出：
   - `[ingest] images stored in Milvus: 4`
   - `[search] red_circle` 的 JPEG 变体 → Top-1 `image_id=1, label=red_circle, score=0.9972`；Top-2 `image_id=4, label=orange_bars, score=0.2278`

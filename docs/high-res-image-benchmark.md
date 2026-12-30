@@ -93,7 +93,17 @@ workflow 步骤：
 
 ### 5.2 GitHub Actions（手动 workflow）
 
-> 待本次手动触发后补充：run id、samples/grid、Recall@1/@3、延迟、artifact 名称。
+实测：workflow `High-Res Image Benchmark (GZMH-GLAND)`，run `52651090951`（commit `133b8c0`，`workflow_dispatch`，输入 `samples=32`、`grid=32`），job **成功，耗时 2 分 20 秒**：
+
+- 使用 edidada 账号触发：`gh workflow run high-res-benchmark.yml --repo edidada/vector-db-learning -f samples=32 -f grid=32`；
+- runner 上通过 `remotezip` HTTP Range 读取 zip 中央目录（共 1,420 条 `img/` PNG），抽样 **32 张**（23 train / 9 test），每张 1024×1024 PNG，平均 **1,920,893.9 bytes**，未下载 2.68 GB 整包；
+- Milvus v3.0.8 standalone 开启鉴权（`MILVUS_TOKEN=root:Milvus`），入库 32 行 3072 维向量（HNSW/COSINE），入库耗时 **1.215 s**；
+- 同尺寸 1024×1024 JPEG(q=85) 变体查询：**Recall@1 = 1.0，Recall@3 = 1.0，按 URI 取回原图 sha256 校验 32/32 通过**；
+- 检索延迟：avg **13.994 ms**，p50 **13.92 ms**，p95 **14.389 ms**；
+- 前 3 个查询 score：0.999987 / 0.999993 / 0.999979；
+- artifact：`gzhm-gland-high-res-benchmark`（包含 `high-res-benchmark.txt`、容器日志、healthz 与 `docker ps -a`）。
+
+同 commit 的默认主 CI（`Milvus Standalone CI`，run `52650725713`）也通过：`17 passed in 39.33s`（新增 2 个高像素辅助测试，默认 CI 不下载 GZMH-GLAND）。
 
 ## 6. 问题与边界
 
@@ -111,3 +121,4 @@ workflow 步骤：
 - 已取消 MLRSNet 接入（其“高分辨率”是空间分辨率 0.1–10 m、像素固定 256×256），改用 **GZMH-GLAND V3** 做真实高像素（1024×1024 PNG、1420 张、CC BY 4.0）向量化测试。
 - 接入方式为**手动触发 workflow + HTTP Range 抽样子集**，不增加默认 PR CI 的大数据下载，也不把数据集提交进公开仓库。
 - WSL 实测已跑通：17 项 pytest 通过，16 张 1024×1024 样本以 3072 维向量入库 Milvus，JPEG 变体查询 Recall@1=1.0，URI 取回原图 sha256 全部一致。
+- GitHub Actions 手动 workflow 实测已跑通（run `52651090951`，2m20s）：HTTP Range 抽样 32 张 1024×1024 图，3072 维入库与检索 Recall@1=1.0，sha256 校验 32/32 通过；默认 PR CI 仍保持轻量（17 passed）。
