@@ -46,9 +46,9 @@
 
 ---
 
-### 本仓库实践：Milvus standalone + GitHub Actions
+### 本仓库实践：Milvus / Qdrant + GitHub Actions
 
-> **验证方式：代码测试只在 GitHub Actions 上执行**（`milvus-ci.yml` 每次 push/PR 自动运行；高像素 benchmark 用 `high-res-benchmark.yml` 手动触发）。WSL 仅用于 Milvus 部署/运维和 Attu 使用，不要求也不作为 pytest/benchmark 的验收环境。
+> **验证方式：代码测试只在 GitHub Actions 上执行**（`milvus-ci.yml`、`qdrant-ci.yml` 每次 push/PR 自动运行；高像素 benchmark 用 `high-res-benchmark.yml` 手动触发）。WSL 仅用于 Milvus 部署/运维和 Attu 使用，不要求也不作为 pytest/benchmark 的验收环境。
 
 | 路径 | 说明 |
 | --- | --- |
@@ -64,7 +64,12 @@
 | `scripts/wait_for_milvus.py` | 等待 Milvus gRPC 19530 就绪 |
 | `scripts/fetch_milvus_payload.py` | 从官方 `milvusdb/milvus:v3.0.8` 镜像提取二进制/配置/依赖库载荷（供 WSL 二进制部署，逐层校验 sha256） |
 | `.github/workflows/milvus-ci.yml` | CI：部署 Milvus standalone → 运行 pytest → 运行 demo → 上传日志 artifact |
+| `src/vector_db_learning/qdrant_store.py` | `QdrantDocumentStore`：基于 Qdrant 的单表 DAO 示例，覆盖建表、insert、upsert、delete、query、count、search，过滤使用 `models.Filter` |
+| `src/vector_db_learning/qdrant_demo.py` | Qdrant 端到端示例：`python -m vector_db_learning.qdrant_demo` |
+| `tests/test_qdrant_store.py` | 针对真实 Qdrant 服务的 11 项集成测试（含 API key 鉴权拒绝用例） |
+| `.github/workflows/qdrant-ci.yml` | Qdrant CI：部署 Qdrant v1.21.0（开启 API key）→ 运行 Qdrant pytest → 运行 qdrant_demo → 上传日志 artifact |
 | `docs/vector-db-vs-rdbms.md` | **向量数据库 vs 关系数据库**（给 RDBMS 背景读者的对照文档） |
+| `docs/qdrant-github-actions.md` | **Qdrant 集成测试（GitHub Actions）**：部署步骤、RDBMS/Milvus/Qdrant 对照、问题处理与实测结果 |
 | `docs/milvus-standalone-github-actions.md` | Milvus standalone 在 GitHub Actions 中的部署步骤、版本、问题与结论 |
 | `docs/milvus-wsl-binary-sop.md` | **WSL 二进制部署与运维 SOP**：新建 `milvus` 用户、提取官方镜像载荷、systemd 托管、启停/日志/备份/升级/卸载 |
 | `docs/image-vector-search.md` | **图片向量检索方案与 GitHub Actions 测试**：无 MinIO/S3 时用本地文件存储 + 192 维图像特征跑通完整链路 |
@@ -80,4 +85,7 @@ MILVUS_TOKEN=root:<密码> MILVUS_URI=http://127.0.0.1:19530 python -m vector_db
 # 可选：高像素 benchmark（需 Milvus，先 pip install -e ".[bench]"；默认从 ScienceDB Range 抽样 32 张）
 BENCH_SAMPLES=16 BENCH_GRID=32 MILVUS_TOKEN=root:<密码> MILVUS_URI=http://127.0.0.1:19530 \
   python -m vector_db_learning.high_res_benchmark
+# Qdrant（GitHub Actions 的 qdrant-ci.yml 自动验证；手工排查需先启动 Qdrant v1.21.0）
+QDRANT_URL=http://127.0.0.1:6333 QDRANT_API_KEY=<key> pytest tests/test_qdrant_store.py -v
+QDRANT_URL=http://127.0.0.1:6333 QDRANT_API_KEY=<key> python -m vector_db_learning.qdrant_demo
 ```

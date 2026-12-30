@@ -209,6 +209,17 @@ Milvus 内置 BM25 稀疏向量函数、`hybrid_search` + `ranker`（RRF / 加�
 
 测试运行在真实的 Milvus standalone 上（GitHub Actions 中先部署 `milvusdb/milvus:v3.0.8` 再执行 `pytest`），部署细节见 [milvus-standalone-github-actions.md](./milvus-standalone-github-actions.md)。
 
+### 8.1 Qdrant 对照实现
+
+`src/vector_db_learning/qdrant_store.py` 中的 `QdrantDocumentStore` 提供了同一套 DAO 语义的 Qdrant 版本，差异主要有：
+
+- 过滤条件从 Milvus 的表达式字符串换成 Qdrant 的 `models.Filter`（`must` / `should` / `must_not` + `FieldCondition`）；
+- 标量过滤字段通过 `create_payload_index` 建 KEYWORD / INTEGER 索引，payload 本身无固定 schema；
+- 主键 id 直接映射到 point id，写入以 `upsert` 为主语义；
+- 鉴权使用 `api_key` 请求头，而非 Milvus 的 `token=user:password`。
+
+对应测试 `tests/test_qdrant_store.py`（11 项）在 GitHub Actions 的 `qdrant-ci.yml` 中针对真实 Qdrant v1.21.0 执行，详细步骤与结果见 [qdrant-github-actions.md](./qdrant-github-actions.md)。
+
 ---
 
 ## 9. RDBMS 老手的常见踩坑清单
