@@ -48,6 +48,8 @@
 
 ### 本仓库实践：Milvus standalone + GitHub Actions
 
+> **验证方式：代码测试只在 GitHub Actions 上执行**（`milvus-ci.yml` 每次 push/PR 自动运行；高像素 benchmark 用 `high-res-benchmark.yml` 手动触发）。WSL 仅用于 Milvus 部署/运维和 Attu 使用，不要求也不作为 pytest/benchmark 的验收环境。
+
 | 路径 | 说明 |
 | --- | --- |
 | `src/vector_db_learning/store.py` | `DocumentStore`：基于 `MilvusClient` 的单表 DAO 示例，覆盖建表、insert、query、count、search、upsert、delete，每个方法标注等价 SQL |
@@ -68,7 +70,7 @@
 | `docs/image-vector-search.md` | **图片向量检索方案与 GitHub Actions 测试**：无 MinIO/S3 时用本地文件存储 + 192 维图像特征跑通完整链路 |
 | `docs/high-res-image-benchmark.md` | **高像素图片向量化测试（GZMH-GLAND 1024×1024）**：手动触发 workflow、HTTP Range 抽样、3072 维向量检索与实测结果 |
 
-本地运行（需要已有可访问的 Milvus，或 `pip install "pymilvus[milvus_lite]"` 后用 `MILVUS_URI=./milvus_demo.db`；服务端开启鉴权时再加 `MILVUS_TOKEN=root:<密码>` 或 `MILVUS_USER`/`MILVUS_PASSWORD`）：
+GitHub Actions 负责自动验证（`pytest` + demo + image_demo）；以下命令仅用于非 WSL 环境的临时手工排查，不是必须步骤：
 
 ```bash
 python -m pip install -e ".[dev]"

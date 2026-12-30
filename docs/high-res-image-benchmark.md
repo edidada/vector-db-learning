@@ -78,7 +78,9 @@ workflow 步骤：
 
 ## 5. 实测结果
 
-### 5.1 WSL（Milvus v3.0.8，鉴权开启）
+> 验证以 GitHub Actions 为准；WSL 仅用于部署/运维，WSL 记录为历史参考，不再作为验收步骤。
+
+### 5.1 WSL（历史记录，Milvus v3.0.8，鉴权开启）
 
 环境：Ubuntu 24.04.1 WSL2，`/home/milvus/.venv`（Python 3.12.3、`pymilvus==3.0.7`、`pillow>=10.0`、`remotezip`）。
 
@@ -122,3 +124,4 @@ workflow 步骤：
 - 接入方式为**手动触发 workflow + HTTP Range 抽样子集**，不增加默认 PR CI 的大数据下载，也不把数据集提交进公开仓库。
 - WSL 实测已跑通：17 项 pytest 通过，16 张 1024×1024 样本以 3072 维向量入库 Milvus，JPEG 变体查询 Recall@1=1.0，URI 取回原图 sha256 全部一致。
 - GitHub Actions 手动 workflow 实测已跑通（run `52651090951`，2m20s）：HTTP Range 抽样 32 张 1024×1024 图，3072 维入库与检索 Recall@1=1.0，sha256 校验 32/32 通过；默认 PR CI 仍保持轻量（17 passed）。
+- 后续验收只在 GitHub Actions 上执行，不在 WSL 重复跑 pytest/benchmark；WSL 仅保留 Milvus 服务与 Attu 连接用途。

@@ -214,7 +214,9 @@ c.update_password(user_name="root", old_password="Milvus", new_password="<强密
 
 ---
 
-## 5. 验证：与 CI 同一套鉴权开启后的测试
+## 5. 验证：与 CI 同一套鉴权开启后的测试（历史记录）
+
+> 当前约定：代码测试只在 GitHub Actions 上执行；WSL 仅用于 Milvus 部署与运维。本节命令与结果保留为历史记录，不再作为日常测试步骤。
 
 ```bash
 wsl -u root bash -lc '
